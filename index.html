@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Akıllı Konteyner & Rota Sistemi</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    #ustBar {
+      height: 46px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .ust-rozetler { display: flex; gap: 8px; align-items: center; }
+    .rozet {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+    }
+    .rozet.uyari { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .rozet.arac { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+
+    #icerikAlani { flex: 1; position: relative; overflow: hidden; }
+    .sayfa { display: none; width: 100%; height: 100%; }
+    .sayfa.aktif { display: flex; }
+
+    /* 1. Sayfa: Harita & Rota */
+    #sol {
+      width: 325px;
+      padding: 14px;
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    #harita-alan { position: relative; flex: 1; height: 100%; }
+    #harita { width: 100%; height: 100%; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; cursor: pointer; }
+    input[type="number"], input[type="text"], select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 13px;
+    }
+    button {
+      width: 100%;
+      padding: 10px;
+      margin-top: 8px;
+      cursor: pointer;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-weight: 600;
+    }
+    #rastgeleAtaBtn { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; }
+    #rotaBtn { background: #dcfce7; border-color: #86efac; color: #166534; }
+    #sifirlaBtn { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    #geriYukleBtn { background: #f1f5f9; color: #334155; }
+    .bilgi { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+    .arac-kart {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    /* Araçlar Paneli */
+    #aracPaneli {
+      margin-top: 12px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .arac-panel-baslik {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .arac-panel-baslik h4 { margin: 0; font-size: 13px; }
+    .arac-filtre-satir { display: flex; gap: 6px; margin-bottom: 8px; }
+    .arac-filtre-satir select, .arac-filtre-satir input {
+      padding: 5px 7px;
+      font-size: 12px;
+    }
+    #aracListe {
+      max-height: 230px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .arac-satir {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      font-size: 11px;
+      background: #f8fafc;
+    }
+    .arac-satir.gorevli {
+      background: #f0fdf4;
+      border-color: #86efac;
+      cursor: pointer;
+    }
+    .arac-satir.gorevli:hover { background: #dcfce7; }
+    .durum-etiket {
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .durum-etiket.bosta { background: #e2e8f0; color: #334155; }
+    .durum-etiket.aktif { background: #16a34a; color: #ffffff; }
+
+    .popup-kutu { min-width: 195px; font-size: 13px; }
+    .popup-kutu input { width: 100%; padding: 4px 6px; margin: 4px 0 8px; }
+    .popup-kutu .kaydet-btn { width: 100%; padding: 6px; margin-top: 2px; background: #2563eb; color: #fff; border: none; border-radius: 4px; }
+    .popup-kutu .kaldir-btn { width: 100%; padding: 6px; margin-top: 6px; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: 4px; }
+
+    #rotaSekme {
+      position: absolute; top: 18px; right: 0; z-index: 1000;
+      width: auto; margin: 0; padding: 10px 14px;
+      border-radius: 8px 0 0 8px; background: #0f172a; color: #fff;
+      border: 1px solid #334155; border-right: none;
+      box-shadow: -2px 4px 14px rgba(15, 23, 42, 0.22);
+      transition: right 0.25s ease;
+    }
+    #rotaSekme.acik { right: 330px; }
+    #rotaPanel {
+      position: absolute; top: 0; right: -330px; z-index: 999;
+      width: 330px; height: 100%; background: var(--panel);
+      border-left: 1px solid var(--border);
+      box-shadow: -4px 0 18px rgba(15, 23, 42, 0.14);
+      padding: 14px; display: flex; flex-direction: column;
+      transition: right 0.25s ease;
+    }
+    #rotaPanel.acik { right: 0; }
+    .rota-baslik { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .rota-baslik h4 { margin: 0; font-size: 15px; }
+    #kapatBtn { width: auto; margin: 0; padding: 4px 9px; font-size: 12px; background: #e2e8f0; color: #1e293b; }
+    #seferlerKutu { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .sefer-kart {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-left: 5px solid #2563eb;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 12px;
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    .sefer-kart.vurgulu {
+      box-shadow: 0 0 0 2px #2563eb;
+      transform: translateX(-2px);
+    }
+    .sefer-baslik { font-weight: 700; margin-bottom: 4px; color: #0f172a; }
+    .rota-liste { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    .rota-adim {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px;
+      padding: 6px 8px; font-size: 11px; display: flex; justify-content: space-between; cursor: pointer;
+    }
+    .rota-adim:hover { border-color: var(--accent); background: #eff6ff; }
+
+    .nokta-sarmalayici { display: flex; align-items: center; gap: 3px; white-space: nowrap; transform: translate(-8px, -8px); }
+    .nokta-yuvarlak {
+      width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #0f172a;
+      display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold;
+    }
+    .yuzde-yazi {
+      font-size: 10px; font-weight: bold; color: #0f172a;
+      background: rgba(255, 255, 255, 0.88); padding: 0 2px; border-radius: 2px; line-height: 12px;
+    }
+
+    /* 2. Sayfa: Konteyner Listesi */
+    #sayfaListe { flex-direction: column; background: #f8fafc; padding: 16px; gap: 12px; overflow-y: auto; }
+    .filtre-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fff; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .filtre-bar input, .filtre-bar select { width: auto; min-width: 180px; }
+    .tablo-sar { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: auto; flex: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f1f5f9; position: sticky; top: 0; z-index: 1; }
+    tr:hover { background: #f8fafc; }
+    .doluluk-cubuk-bg { width: 110px; height: 18px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+    .doluluk-cubuk { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; }
+    .mini-btn { width: auto; margin: 0; padding: 4px 8px; font-size: 11px; }
+
+    /* 3. Sayfa: Analitik */
+    #sayfaAnalitik {
+      flex-direction: column;
+      background: #0b1120;
+      color: #e2e8f0;
+      padding: 18px;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .koyu-kart {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .kpi-deger { font-size: 24px; font-weight: 700; margin-top: 6px; color: #f8fafc; }
+    .analitik-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+    .bar-satir { margin: 10px 0; }
+    .bar-ust { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #cbd5e1; }
+    .bar-bg { height: 10px; background: #1f2937; border-radius: 999px; overflow: hidden; }
+    .bar-ic { height: 100%; border-radius: 999px; }
+    .koyu-btn { background: #1d4ed8; color: #fff; border: none; width: auto; padding: 8px 14px; margin: 0 8px 0 0; }
+
+    /* En alttan arayüz geçiş çubuğu */
+    #altNav {
+      height: 58px;
+      background: #0f172a;
+      border-top: 1px solid #1e293b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      width: auto;
+      margin: 0;
+      padding: 9px 20px;
+      border-radius: 999px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .nav-btn.aktif {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <header id="ustBar">
+    <div><b>Selçukbey • Çakmak • Şemikler</b> — Akıllı Doluluk & Filo Rota Paneli</div>
+    <div class="ust-rozetler">
+      <span class="rozet arac" id="ustArac">Sefer Planı: -</span>
+      <span class="rozet" id="ustAktif">Aktif: 100</span>
+      <span class="rozet uyari" id="ustKritik">Kritik (%81+): 0</span>
+    </div>
+  </header>
+
+  <main id="icerikAlani">
+    <!-- ARAYÜZ 1: HARİTA & ROTA -->
+    <section id="sayfaHarita" class="sayfa aktif">
+      <div id="sol">
+        <h3>Rota Kontrolü</h3>
+        <p class="bilgi" id="ozetBilgi">
+          <b>Selçukbey, Çakmak ve Şemikler</b> hattında <b>100 sabit nokta</b> var.
+        </p>
+
+        <label for="rastgeleAdet">Kaç noktaya rastgele değer (kg) atansın?</label>
+        <input type="number" id="rastgeleAdet" min="1" max="99" value="20" />
+        <button id="rastgeleAtaBtn">Rastgele Değer Ata</button>
+
+        <label>
+          <input type="checkbox" id="sadeceSariVeUstu" checked />
+          Sadece %50 üstüne (Sarı, Kırmızı, Siyah) uğra
+        </label>
+
+        <button id="rotaBtn">Rota Oluştur & Sefer Planla</button>
+        <button id="sifirlaBtn">Değerleri Sıfırla</button>
+        <button id="geriYukleBtn">Kaldırılanları Geri Getir</button>
+
+        <div id="aracOneriKutu" class="arac-kart">
+          <b>Filo Kapasite Kuralı (En az %20 boş)</b><br>
+          • Küçük (10 araç): 4.000 kg → maks 3.200 kg<br>
+          • Orta (10 araç): 7.500 kg → maks 6.000 kg<br>
+          • Büyük (10 araç): 12.000 kg → maks 9.600 kg
+        </div>
+
+        <!-- HER ARACIN GÖSTERİLDİĞİ PANEL -->
+        <div id="aracPaneli">
+          <div class="arac-panel-baslik">
+            <h4>Araçlar Paneli (30 Araç)</h4>
+            <span class="bilgi" id="aracPanelSayac">0 görevde</span>
+          </div>
+          <div class="arac-filtre-satir">
+            <select id="aracSinifFiltre">
+              <option value="ALL">Tüm Sınıflar</option>
+              <option value="Küçük">Küçük</option>
+              <option value="Orta">Orta</option>
+              <option value="Büyük">Büyük</option>
+            </select>
+            <input type="text" id="aracArama" placeholder="Plaka ara..." />
+          </div>
+          <div id="aracListe"></div>
+        </div>
+
+        <p id="sonuc" class="bilgi"></p>
+      </div>
+
+      <div id="harita-alan">
+        <div id="harita"></div>
+        <button id="rotaSekme" onclick="rotaPanelToggle()">Rota</button>
+        <aside id="rotaPanel">
+          <div class="rota-baslik">
+            <h4>Seferler & Araç Özeti</h4>
+            <button id="kapatBtn" onclick="rotaPanelToggle(false)">Kapat</button>
+          </div>
+          <div id="rotaOzet" class="bilgi">Henüz rota oluşturulmadı.</div>
+          <div id="seferlerKutu"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ARAYÜZ 2: KONTEYNER LİSTESİ -->
+    <section id="sayfaListe" class="sayfa">
+      <div class="filtre-bar">
+        <input type="text" id="aramaInput" placeholder="Nokta no veya bölge ara (ör. 14, Şemikler)" />
+        <select id="bolgeFiltre">
+          <option value="ALL">Tüm Bölgeler</option>
+          <option value="Şemikler">Şemikler</option>
+          <option value="Selçukbey">Selçukbey</option>
+          <option value="Çakmak">Çakmak</option>
+          <option value="Merkez">Başlangıç (Nokta 1)</option>
+        </select>
+        <select id="durumFiltre">
+          <option value="ALL">Tüm Durumlar</option>
+          <option value="CRITICAL">Kritik / Tam (%81 - %100)</option>
+          <option value="WARN">Orta (%51 - %80)</option>
+          <option value="OK">Normal (%0 - %50)</option>
+          <option value="EMPTY">Değersiz</option>
+        </select>
+        <span class="bilgi" id="listeSayac"></span>
+      </div>
+
+      <div class="tablo-sar">
+        <table>
+          <thead>
+            <tr>
+              <th>Nokta</th>
+              <th>Bölge</th>
+              <th>Güncel / Sınır (kg)</th>
+              <th>Doluluk</th>
+              <th>İşlem</th>
+            </tr>
+          </thead>
+          <tbody id="tabloGovde"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ARAYÜZ 3: ANALİTİK / DASHBOARD -->
+    <section id="sayfaAnalitik" class="sayfa">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <h3 style="margin:0;">Filo, Yük (kg) & Doluluk Özeti</h3>
+          <div style="font-size:12px; color:#94a3b8;">Selçukbey • Çakmak • Şemikler anlık telemetri ve sefer planı</div>
+        </div>
+        <div>
+          <button class="koyu-btn" id="disaAktarBtn">JSON İndir</button>
+          <button class="koyu-btn" style="background:#334155;" id="rotaAcKisaBtn">Rota Ekranına Git</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="analitik-grid">
+        <div class="koyu-kart">
+          <h4 style="margin:0 0 8px;">Doluluk Durum Dağılımı</h4>
+          <div id="durumBarlari"></div>
+        </div>
+        <div class="koyu-kart">
+          <h4 style="margin:0 0 8px;">Bölge Bazlı Ortalama Doluluk</h4>
+          <div id="bolgeBarlari"></div>
+        </div>
+      </div>
+
+      <div class="koyu-kart">
+        <h4 style="margin:0 0 8px;">Çöp Araçları Kapasite & Plaka Havuzu (Her Boyutta 10 Plaka)</h4>
+        <div id="filoBarlari"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- EN ALTTAN ARAYÜZ GEÇİŞ ÇUBUĞU -->
+  <nav id="altNav" aria-label="Arayüz Geçişi">
+    <button class="nav-btn aktif" data-sayfa="sayfaHarita" onclick="sayfaGecis('sayfaHarita')">Harita & Rota</button>
+    <button class="nav-btn" data-sayfa="sayfaListe" onclick="sayfaGecis('sayfaListe')">Konteyner Listesi</button>
+    <button class="nav-btn" data-sayfa="sayfaAnalitik" onclick="sayfaGecis('sayfaAnalitik')">Analitik</button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const KAYIT_ANAHTARI = "selcukbey_cakmak_semikler_100_v1";
+    const VARSAYILAN_SINIR = 200; // kg
+
+    const ARAC_FILOSU = [
+      {
+        sinif: "Küçük",
+        kapasiteKg: 4000,
+        guvenliLimitKg: 3200,
+        plakalar: [
+          "20 DNZ 20", "20 DNZ 21", "20 DNZ 22", "20 DNZ 23", "20 DNZ 24",
+          "20 DNZ 25", "20 DNZ 26", "20 DNZ 27", "20 DNZ 28", "20 DNZ 29"
+        ]
+      },
+      {
+        sinif: "Orta",
+        kapasiteKg: 7500,
+        guvenliLimitKg: 6000,
+        plakalar: [
+          "20 DNZ 316", "20 DNZ 317", "20 DNZ 318", "20 DNZ 319", "20 DNZ 320",
+          "20 DNZ 321", "20 DNZ 322", "20 DNZ 323", "20 DNZ 324", "20 DNZ 325"
+        ]
+      },
+      {
+        sinif: "Büyük",
+        kapasiteKg: 12000,
+        guvenliLimitKg: 9600,
+        plakalar: [
+          "20 DNZ 123", "20 DNZ 124", "20 DNZ 125", "20 DNZ 126", "20 DNZ 127",
+          "20 DNZ 128", "20 DNZ 129", "20 DNZ 130", "20 DNZ 131", "20 DNZ 132"
+        ]
+      }
+    ];
+    const TUM_ARACLAR = ARAC_FILOSU.flatMap(a =>
+      a.plakalar.map(plaka => ({
+        plaka,
+        sinif: a.sinif,
+        kapasiteKg: a.kapasiteKg,
+        guvenliLimitKg: a.guvenliLimitKg
+      }))
+    );
+
+    const EN_BUYUK_GUVENLI_LIMIT = ARAC_FILOSU[ARAC_FILOSU.length - 1].guvenliLimitKg; // 9600 kg
+    const SEFER_RENKLERI = ["#2563eb", "#7c3aed", "#ea580c", "#0d9488", "#db2777"];
+
+    const BOLGE_MERKEZLERI = [
+      { ad: "Şemikler",  lat: 37.7565, lng: 29.0510, agirlik: 0.35, yaricap: 850 },
+      { ad: "Selçukbey", lat: 37.7440, lng: 29.0590, agirlik: 0.35, yaricap: 850 },
+      { ad: "Çakmak",    lat: 37.7675, lng: 29.0435, agirlik: 0.30, yaricap: 850 }
+    ];
+
+    const HARIC_DAIRELER = [
+      { lat: 37.742, lng: 29.138, r: 2100 },
+      { lat: 37.728, lng: 29.075, r: 2400 },
+      { lat: 37.818, lng: 29.018, r: 2000 }
+    ];
+
+    const HARIC_KUTULAR = [
+      { minLat: 37.788, maxLat: 37.810, minLng: 29.038, maxLng: 29.075 },
+      { minLat: 37.746, maxLat: 37.768, minLng: 29.010, maxLng: 29.042 }
+    ];
+
+    const harita = L.map("harita").setView([37.7560, 29.0512], 14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(harita);
+
+    let sonSeferPlan = [];
+
+    function enKucukUygunArac(toplamKg) {
+      if (toplamKg <= 0) return null;
+      return ARAC_FILOSU.find(a => toplamKg <= a.guvenliLimitKg) || ARAC_FILOSU[ARAC_FILOSU.length - 1];
+    }
+
+    function aracMetrikleri(arac, toplamKg) {
+      const dolulukYuzde = Math.round((toplamKg / arac.kapasiteKg) * 100);
+      const boslukYuzde = Math.max(0, 100 - dolulukYuzde);
+      const kalanBosKg = arac.kapasiteKg - toplamKg;
+      return { dolulukYuzde, boslukYuzde, kalanBosKg };
+    }
+
+    function plakaAta(seferler) {
+      const sayac = { Küçük: 0, Orta: 0, Büyük: 0 };
+      return seferler.map((s, i) => {
+        const idx = sayac[s.arac.sinif] % s.arac.plakalar.length;
+        const plaka = s.arac.plakalar[idx];
+        sayac[s.arac.sinif]++;
+        return { ...s, seferNo: i + 1, plaka };
+      });
+    }
+
+    function aracPaneliniCiz() {
+      const sinifFiltre = document.getElementById("aracSinifFiltre").value;
+      const arama = document.getElementById("aracArama").value.trim().toLowerCase();
+
+      const gorevMap = new Map();
+      sonSeferPlan.forEach(s => {
+        gorevMap.set(s.plaka, s.seferNo);
+      });
+
+      document.getElementById("aracPanelSayac").innerText = `${gorevMap.size} görevde`;
+
+      const filtrelenmis = TUM_ARACLAR.filter(a => {
+        if (sinifFiltre !== "ALL" && a.sinif !== sinifFiltre) return false;
+        if (arama && !`${a.plaka} ${a.sinif}`.toLowerCase().includes(arama)) return false;
+        return true;
+      });
+
+      const listeEl = document.getElementById("aracListe");
+      listeEl.innerHTML = filtrelenmis.map(a => {
+        const seferNo = gorevMap.get(a.plaka);
+        const gorevli = Boolean(seferNo);
+        return `
+          <div class="arac-satir ${gorevli ? "gorevli" : ""}" data-sefer="${seferNo || ""}">
+            <div>
+              <b>${a.plaka}</b> · ${a.sinif}<br>
+              <span class="bilgi">Kap: ${a.kapasiteKg.toLocaleString("tr-TR")} kg (Sınır ${a.guvenliLimitKg.toLocaleString("tr-TR")})</span>
+            </div>
+            <span class="durum-etiket ${gorevli ? "aktif" : "bosta"}">${gorevli ? `Sefer ${seferNo}` : "Boşta"}</span>
+          </div>
+        `;
+      }).join("");
+
+      listeEl.querySelectorAll(".arac-satir.gorevli").forEach(el => {
+        el.onclick = () => {
+          const seferNo = Number(el.dataset.sefer);
+          rotaPanelToggle(true);
+          document.querySelectorAll(".sefer-kart").forEach(k => {
+            const aktif = Number(k.dataset.sefer) === seferNo;
+            k.classList.toggle("vurgulu", aktif);
+            if (aktif) k.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          });
+        };
+      });
+    }
+
+    function mesafeMetre(a, b) {
+      const R = 6371000;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLng = (b.lng - a.lng) * Math.PI / 180;
+      const x = Math.sin(dLat / 2) ** 2 +
+        Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+        Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(x));
+    }
+
+    function bolgeBul(lat, lng, id) {
+      if (id === 1) return "Merkez";
+      let enYakin = BOLGE_MERKEZLERI[0];
+      let minM = Infinity;
+      for (const b of BOLGE_MERKEZLERI) {
+        const m = mesafeMetre({ lat, lng }, b);
+        if (m < minM) { minM = m; enYakin = b; }
+      }
+      return enYakin.ad;
+    }
+
+    function yasakliKoordinatMi(aday) {
+      const dairede = HARIC_DAIRELER.some(b => mesafeMetre(aday, b) < b.r);
+      const kutuda = HARIC_KUTULAR.some(k =>
+        aday.lat >= k.minLat && aday.lat <= k.maxLat &&
+        aday.lng >= k.minLng && aday.lng <= k.maxLng
+      );
+      return dairede || kutuda;
+    }
+
+    function sabitRandom(seed) {
+      let x = Math.sin(seed * 9301 + 49297) * 233280;
+      return x - Math.floor(x);
+    }
+
+    function bolgeSec(r) {
+      let toplam = 0;
+      for (const b of BOLGE_MERKEZLERI) {
+        toplam += b.agirlik;
+        if (r <= toplam) return b;
+      }
+      return BOLGE_MERKEZLERI[0];
+    }
+
+    function yuzNoktaUret() {
+      const liste = [{ id: 1, lat: 37.7565, lng: 29.0510, guncel: null, sinir: null }];
+      let seed = 500;
+      while (liste.length < 100) {
+        const merkez = bolgeSec(sabitRandom(seed++));
+        const aci = sabitRandom(seed++) * Math.PI * 2;
+        const uzaklik = Math.sqrt(sabitRandom(seed++)) * merkez.yaricap;
+        const dLat = (uzaklik * Math.cos(aci)) / 111320;
+        const dLng = (uzaklik * Math.sin(aci)) / (111320 * Math.cos(merkez.lat * Math.PI / 180));
+        const aday = {
+          lat: Number((merkez.lat + dLat).toFixed(6)),
+          lng: Number((merkez.lng + dLng).toFixed(6))
+        };
+        const cokYakin = liste.some(p => mesafeMetre(aday, p) < 110);
+        if (!yasakliKoordinatMi(aday) && !cokYakin) {
+          liste.push({ id: liste.length + 1, lat: aday.lat, lng: aday.lng, guncel: null, sinir: VARSAYILAN_SINIR });
+        }
+      }
+      return liste;
+    }
+
+    function yuzdeHesapla(n) {
+      if (n.guncel === null || n.sinir === null || n.sinir <= 0) return null;
+      return Math.round((n.guncel / n.sinir) * 100);
+    }
+
+    function renkGetir(n, i) {
+      const yuzde = yuzdeHesapla(n);
+      if (i === 0 || yuzde === null) return "#ffffff";
+      if (yuzde >= 95) return "#0f172a";
+      if (yuzde > 80) return "#dc2626";
+      if (yuzde > 50) return "#eab308";
+      return "#16a34a";
+    }
+
+    function ikonOlustur(n, i) {
+      const renk = renkGetir(n, i);
+      const yaziRengi = (renk === "#0f172a" || renk === "#dc2626" || renk === "#16a34a") ? "#ffffff" : "#0f172a";
+      const yuzde = yuzdeHesapla(n);
+      const etiket = (i !== 0 && yuzde !== null) ? `<span class="yuzde-yazi">%${yuzde}</span>` : "";
+      return L.divIcon({
+        className: "",
+        html: `<div class="nokta-sarmalayici">
+                 <div class="nokta-yuvarlak" style="background:${renk};color:${yaziRengi};">${n.id}</div>
+                 ${etiket}
+               </div>`,
+        iconSize: [0, 0]
+      });
+    }
+
+    function popupIcerigi(n, i) {
+      if (i === 0) {
+        return `<div class="popup-kutu"><b>Nokta 1 (Başlangıç / Bitiş)</b><br>Bu noktanın değeri yoktur ve kaldırılamaz.</div>`;
+      }
+      return `
+        <div class="popup-kutu">
+          <b>Nokta ${n.id}</b> (${n.bolge})<br>
+          <label>Güncel Doluluk (kg)</label>
+          <input type="number" id="pGuncel_${i}" min="0" value="${n.guncel ?? ""}" placeholder="0" />
+          <label>Sınır (kg)</label>
+          <input type="number" id="pSinir_${i}" min="1" value="${n.sinir ?? VARSAYILAN_SINIR}" />
+          <button class="kaydet-btn" onclick="popupKaydet(${i})">Kaydet</button>
+          <button class="kaldir-btn" onclick="popupKaldir(${i})">Bu Noktayı Kaldır</button>
+        </div>`;
+    }
+
+    window.popupKaydet = (i) => {
+      const gVal = document.getElementById(`pGuncel_${i}`).value;
+      const sVal = document.getElementById(`pSinir_${i}`).value;
+      noktalar[i].guncel = gVal === "" ? null : Math.max(0, Number(gVal));
+      noktalar[i].sinir = sVal === "" ? VARSAYILAN_SINIR : Math.max(1, Number(sVal));
+      noktalar[i].marker.setIcon(ikonOlustur(noktalar[i], i));
+      noktalar[i].marker.closePopup();
+      kaydet();
+      tumPanelleriYenile();
+    };
+
+    window.popupKaldir = (i) => {
+      if (i === 0) return;
+      const node = noktalar[i];
+      node.kaldirildi = true;
+      node.guncel = null;
+      node.marker.closePopup();
+      if (harita.hasLayer(node.marker)) harita.removeLayer(node.marker);
+      rotayiSil();
+      kaydet();
+      tumPanelleriYenile();
+      document.getElementById("sonuc").innerText = `Nokta ${node.id} kaldırıldı.`;
+    };
+
+    window.noktayaGit = (i) => {
+      const node = noktalar[i];
+      if (node.kaldirildi) return;
+      sayfaGecis("sayfaHarita");
+      setTimeout(() => {
+        harita.setView([node.lat, node.lng], 16);
+        node.marker.openPopup();
+      }, 120);
+    };
+
+    window.rotaPanelToggle = (zorlaDurum) => {
+      const panel = document.getElementById("rotaPanel");
+      const sekme = document.getElementById("rotaSekme");
+      const acikMi = typeof zorlaDurum === "boolean" ? zorlaDurum : !panel.classList.contains("acik");
+      panel.classList.toggle("acik", acikMi);
+      sekme.classList.toggle("acik", acikMi);
+    };
+
+    window.sayfaGecis = (sayfaId) => {
+      document.querySelectorAll(".sayfa").forEach(el => el.classList.toggle("aktif", el.id === sayfaId));
+      document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.toggle("aktif", btn.dataset.sayfa === sayfaId));
+      if (sayfaId === "sayfaHarita") {
+        setTimeout(() => harita.invalidateSize(), 60);
+      } else if (sayfaId === "sayfaListe") {
+        tabloCiz();
+      } else if (sayfaId === "sayfaAnalitik") {
+        analitikCiz();
+      }
+    };
+
+    const temelNoktalar = yuzNoktaUret();
+    let kayitliMap = new Map();
+    try {
+      const raw = localStorage.getItem(KAYIT_ANAHTARI);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length === 100) arr.forEach(x => kayitliMap.set(x.id, x));
+      }
+    } catch (_) {}
+
+    const noktalar = temelNoktalar.map((n, i) => {
+      const eski = kayitliMap.get(n.id);
+      const lat = eski?.lat ?? n.lat;
+      const lng = eski?.lng ?? n.lng;
+      const node = {
+        id: n.id,
+        lat,
+        lng,
+        bolge: bolgeBul(lat, lng, n.id),
+        guncel: i === 0 ? null : (eski?.guncel ?? null),
+        sinir: i === 0 ? null : (eski?.sinir ?? VARSAYILAN_SINIR),
+        kaldirildi: i === 0 ? false : Boolean(eski?.kaldirildi),
+        marker: null
+      };
+      node.marker = L.marker([node.lat, node.lng], { icon: ikonOlustur(node, i) });
+      node.marker.bindPopup(() => popupIcerigi(node, i));
+      if (!node.kaldirildi) node.marker.addTo(harita);
+      return node;
+    });
+
+    function rotaHedefleriniGetir() {
+      const sadeceSariVeUstu = document.getElementById("sadeceSariVeUstu").checked;
+      return noktalar.slice(1).filter(n => {
+        if (n.kaldirildi) return false;
+        const y = yuzdeHesapla(n);
+        return sadeceSariVeUstu ? (y !== null && y > 50) : (n.guncel !== null);
+      });
+    }
+
+    function kaydet() {
+      localStorage.setItem(KAYIT_ANAHTARI, JSON.stringify(noktalar.map(n => ({
+        id: n.id, lat: n.lat, lng: n.lng, guncel: n.guncel, sinir: n.sinir, kaldirildi: Boolean(n.kaldirildi)
+      }))));
+    }
+
+    function mesafeSirasinaDiz(hedefler) {
+      const esitlikEsigiMetre = 150;
+      const sirali = [];
+      const havuz = [...hedefler];
+      let konum = noktalar[0];
+      while (havuz.length) {
+        havuz.sort((a, b) => {
+          const mA = mesafeMetre(konum, a);
+          const mB = mesafeMetre(konum, b);
+          if (Math.abs(mA - mB) <= esitlikEsigiMetre) return (yuzdeHesapla(b) ?? -1) - (yuzdeHesapla(a) ?? -1);
+          return mA - mB;
+        });
+        const sec = havuz.shift();
+        sirali.push(sec);
+        konum = sec;
+      }
+      return sirali;
+    }
+
+    function seferlereBol(hedefler) {
+      const sirali = mesafeSirasinaDiz(hedefler);
+      const toplamKg = sirali.reduce((acc, d) => acc + (d.guncel || 0), 0);
+      if (toplamKg === 0) return [];
+
+      const minSefer = Math.max(1, Math.ceil(toplamKg / EN_BUYUK_GUVENLI_LIMIT));
+      let hedefSeferSayisi = minSefer;
+      let hedefLimit = EN_BUYUK_GUVENLI_LIMIT;
+
+      if (minSefer >= 2) {
+        for (const arac of ARAC_FILOSU) {
+          const adayK = Math.ceil(toplamKg / arac.guvenliLimitKg);
+          if (adayK <= Math.max(2, minSefer + 2)) {
+            hedefSeferSayisi = adayK;
+            hedefLimit = arac.guvenliLimitKg;
+            break;
+          }
+        }
+      }
+
+      const seferler = [];
+      let aktifDuraklar = [];
+      let aktifYuk = 0;
+
+      for (let i = 0; i < sirali.length; i++) {
+        const d = sirali[i];
+        const kg = d.guncel || 0;
+        const kalanSeferHakki = hedefSeferSayisi - seferler.length;
+        const kalanDurakSayisi = sirali.length - i;
+
+        const zorunluYeniSefer =
+          aktifDuraklar.length > 0 &&
+          (aktifYuk + kg > hedefLimit || (kalanSeferHakki > 1 && kalanDurakSayisi <= kalanSeferHakki - 1));
+
+        if (zorunluYeniSefer) {
+          seferler.push({ duraklar: aktifDuraklar, toplamKg: aktifYuk });
+          aktifDuraklar = [d];
+          aktifYuk = kg;
+        } else {
+          aktifDuraklar.push(d);
+          aktifYuk += kg;
+        }
+      }
+      if (aktifDuraklar.length > 0) {
+        seferler.push({ duraklar: aktifDuraklar, toplamKg: aktifYuk });
+      }
+
+      const aracli = seferler.map(s => ({
+        ...s,
+        arac: enKucukUygunArac(s.toplamKg)
+      }));
+
+      return plakaAta(aracli);
+    }
+
+    function ozetGuncelle() {
+      const aktif = noktalar.filter(n => !n.kaldirildi);
+      const kritik = aktif.filter(n => {
+        const y = yuzdeHesapla(n);
+        return n.id !== 1 && y !== null && y > 80;
+      }).length;
+
+      const hedefler = rotaHedefleriniGetir();
+      const seferler = seferlereBol(hedefler);
+
+      document.getElementById("ozetBilgi").innerHTML =
+        `<b>Selçukbey, Çakmak ve Şemikler</b> hattında <b>${aktif.length} aktif nokta</b> var.`;
+      document.getElementById("rastgeleAdet").max = String(Math.max(1, aktif.length - 1));
+      document.getElementById("ustAktif").innerText = `Aktif: ${aktif.length}`;
+      document.getElementById("ustKritik").innerText = `Kritik (%81+): ${kritik}`;
+
+      const ustAracEl = document.getElementById("ustArac");
+      if (seferler.length === 0) {
+        ustAracEl.innerText = "Sefer Planı: -";
+        ustAracEl.className = "rozet";
+      } else if (seferler.length === 1) {
+        ustAracEl.innerText = `1 Sefer: ${seferler[0].arac.sinif} (${seferler[0].plaka})`;
+        ustAracEl.className = "rozet arac";
+      } else {
+        const ozetSinif = seferler.map(s => s.arac.sinif[0]).join("+");
+        ustAracEl.innerText = `${seferler.length} Sefer (${ozetSinif})`;
+        ustAracEl.className = "rozet uyari";
+      }
+      aracPaneliniCiz();
+    }
+
+    function tabloCiz() {
+      const q = document.getElementById("aramaInput").value.trim().toLowerCase();
+      const bolge = document.getElementById("bolgeFiltre").value;
+      const durum = document.getElementById("durumFiltre").value;
+
+      const satirlar = noktalar.map((n, i) => ({ n, i })).filter(({ n }) => {
+        if (n.kaldirildi) return false;
+        if (bolge !== "ALL" && n.bolge !== bolge) return false;
+        const y = yuzdeHesapla(n);
+        if (durum === "CRITICAL" && !(y !== null && y > 80)) return false;
+        if (durum === "WARN" && !(y !== null && y > 50 && y <= 80)) return false;
+        if (durum === "OK" && !(y !== null && y <= 50)) return false;
+        if (durum === "EMPTY" && y !== null) return false;
+        if (q && !`${n.id} ${n.bolge}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById("listeSayac").innerText = `Gösterilen: ${satirlar.length} nokta`;
+      document.getElementById("tabloGovde").innerHTML = satirlar.map(({ n, i }) => {
+        const y = yuzdeHesapla(n);
+        const renk = renkGetir(n, i);
+        const cubuk = n.id === 1
+          ? `<span class="bilgi">Çıkış / Dönüş</span>`
+          : y === null
+            ? `<span class="bilgi">Değer yok</span>`
+            : `<div class="doluluk-cubuk-bg"><div class="doluluk-cubuk" style="width:${Math.min(100, y)}%;background:${renk};">%${y}</div></div>`;
+        const degerMetin = n.id === 1 ? "-" : `${n.guncel ?? "-"} / ${n.sinir ?? VARSAYILAN_SINIR} kg`;
+        return `
+          <tr>
+            <td><b>Nokta ${n.id}</b></td>
+            <td>${n.bolge}</td>
+            <td>${degerMetin}</td>
+            <td>${cubuk}</td>
+            <td><button class="mini-btn" onclick="noktayaGit(${i})">Haritada Aç</button></td>
+          </tr>`;
+      }).join("");
+    }
+
+    function analitikCiz() {
+      const aktif = noktalar.filter(n => !n.kaldirildi);
+      const hedefler = aktif.filter(n => n.id !== 1);
+      const degerli = hedefler.filter(n => yuzdeHesapla(n) !== null);
+      const ort = degerli.length
+        ? Math.round(degerli.reduce((acc, n) => acc + yuzdeHesapla(n), 0) / degerli.length)
+        : 0;
+
+      const rotaHedef = rotaHedefleriniGetir();
+      const seferler = seferlereBol(rotaHedef);
+      const rotaToplamKg = rotaHedef.reduce((acc, n) => acc + (n.guncel || 0), 0);
+
+      const siyah = degerli.filter(n => yuzdeHesapla(n) >= 95).length;
+      const kirmizi = degerli.filter(n => yuzdeHesapla(n) > 80 && yuzdeHesapla(n) < 95).length;
+      const sari = degerli.filter(n => yuzdeHesapla(n) > 50 && yuzdeHesapla(n) <= 80).length;
+      const yesil = degerli.filter(n => yuzdeHesapla(n) <= 50).length;
+
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="koyu-kart"><div class="bilgi" style="color:#94a3b8;">Rota Toplam Yük</div><div class="kpi-deger">${rotaToplamKg.toLocaleString("tr-TR")} kg</div></div>
+        <div class="koyu-kart"><div class="bilgi" style="color:#94a3b8;">Planlanan Sefer</div><div class="kpi-deger">${seferler.length}</div></div>
+        <div class="koyu-kart"><div class="bilgi" style="color:#94a3b8;">Ortalama Doluluk</div><div class="kpi-deger">%${ort}</div></div>
+        <div class="koyu-kart"><div class="bilgi" style="color:#94a3b8;">Kritik & Tam (%81+)</div><div class="kpi-deger">${siyah + kirmizi}</div></div>
+      `;
+
+      const payda = Math.max(1, degerli.length);
+      document.getElementById("durumBarlari").innerHTML = [
+        { ad: "Siyah (%95-100)", sayi: siyah, renk: "#64748b" },
+        { ad: "Kırmızı (%81-94)", sayi: kirmizi, renk: "#ef4444" },
+        { ad: "Sarı (%51-80)", sayi: sari, renk: "#eab308" },
+        { ad: "Yeşil (%0-50)", sayi: yesil, renk: "#22c55e" }
+      ].map(d => `
+        <div class="bar-satir">
+          <div class="bar-ust"><span>${d.ad}</span><span>${d.sayi} nokta</span></div>
+          <div class="bar-bg"><div class="bar-ic" style="width:${Math.round((d.sayi / payda) * 100)}%;background:${d.renk};"></div></div>
+        </div>
+      `).join("");
+
+      document.getElementById("bolgeBarlari").innerHTML = ["Şemikler", "Selçukbey", "Çakmak"].map(b => {
+        const grup = hedefler.filter(n => n.bolge === b && yuzdeHesapla(n) !== null);
+        const bOrt = grup.length ? Math.round(grup.reduce((a, n) => a + yuzdeHesapla(n), 0) / grup.length) : 0;
+        return `
+          <div class="bar-satir">
+            <div class="bar-ust"><span>${b} (${grup.length} veri)</span><span>%${bOrt}</span></div>
+            <div class="bar-bg"><div class="bar-ic" style="width:${bOrt}%;background:#3b82f6;"></div></div>
+          </div>`;
+      }).join("");
+
+      document.getElementById("filoBarlari").innerHTML = ARAC_FILOSU.map(a => {
+        const kullanilan = seferler.filter(s => s.arac.sinif === a.sinif).length;
+        const yuzde = Math.min(100, Math.round((kullanilan / a.plakalar.length) * 100));
+        return `
+          <div class="bar-satir">
+            <div class="bar-ust">
+              <span><b>${a.sinif}</b> (${a.kapasiteKg.toLocaleString("tr-TR")} kg, limit ${a.guvenliLimitKg.toLocaleString("tr-TR")} kg) — Plakalar: ${a.plakalar.join(", ")}</span>
+              <span>${kullanilan}/${a.plakalar.length} görevli</span>
+            </div>
+            <div class="bar-bg"><div class="bar-ic" style="width:${yuzde}%;background:#22c55e;"></div></div>
+          </div>`;
+      }).join("");
+    }
+
+    function tumPanelleriYenile() {
+      ozetGuncelle();
+      if (document.getElementById("sayfaListe").classList.contains("aktif")) tabloCiz();
+      if (document.getElementById("sayfaAnalitik").classList.contains("aktif")) analitikCiz();
+    }
+
+    let seferCizgileri = [];
+    function rotayiSil() {
+      seferCizgileri.forEach(l => harita.removeLayer(l));
+      seferCizgileri = [];
+      sonSeferPlan = [];
+      document.getElementById("sonuc").innerText = "";
+      document.getElementById("rotaOzet").innerText = "Henüz rota oluşturulmadı.";
+      document.getElementById("seferlerKutu").innerHTML = "";
+      aracPaneliniCiz();
+    }
+
+    document.getElementById("rastgeleAtaBtn").onclick = () => {
+      const aktifIdx = noktalar.map((n, i) => ({ n, i })).filter(({ n, i }) => i > 0 && !n.kaldirildi).map(({ i }) => i);
+      const adet = Math.max(1, Math.min(aktifIdx.length, Number(document.getElementById("rastgeleAdet").value) || 0));
+      for (const i of aktifIdx) { noktalar[i].guncel = null; noktalar[i].sinir = VARSAYILAN_SINIR; }
+      const karisik = [...aktifIdx];
+      for (let k = karisik.length - 1; k > 0; k--) {
+        const r = Math.floor(Math.random() * (k + 1));
+        [karisik[k], karisik[r]] = [karisik[r], karisik[k]];
+      }
+      karisik.slice(0, adet).forEach(idx => { noktalar[idx].guncel = Math.floor(Math.random() * (noktalar[idx].sinir + 1)); });
+      noktalar.forEach((n, i) => { if (!n.kaldirildi) n.marker.setIcon(ikonOlustur(n, i)); });
+      rotayiSil();
+      kaydet();
+      tumPanelleriYenile();
+      document.getElementById("sonuc").innerText = `${adet} noktaya rastgele değer (kg) atandı.`;
+    };
+
+    document.getElementById("sifirlaBtn").onclick = () => {
+      for (let i = 1; i < noktalar.length; i++) {
+        noktalar[i].guncel = null;
+        noktalar[i].sinir = VARSAYILAN_SINIR;
+        if (!noktalar[i].kaldirildi) noktalar[i].marker.setIcon(ikonOlustur(noktalar[i], i));
+      }
+      rotayiSil();
+      kaydet();
+      tumPanelleriYenile();
+      document.getElementById("sonuc").innerText = "Tüm değerler sıfırlandı.";
+    };
+
+    document.getElementById("geriYukleBtn").onclick = () => {
+      noktalar.forEach((n, i) => {
+        if (n.kaldirildi) {
+          n.kaldirildi = false;
+          n.marker.setIcon(ikonOlustur(n, i));
+          n.marker.addTo(harita);
+        }
+      });
+      rotayiSil();
+      kaydet();
+      tumPanelleriYenile();
+      document.getElementById("sonuc").innerText = "Kaldırılan noktalar geri getirildi.";
+    };
+
+    document.getElementById("sadeceSariVeUstu").onchange = tumPanelleriYenile;
+    document.getElementById("aracSinifFiltre").onchange = aracPaneliniCiz;
+    document.getElementById("aracArama").oninput = aracPaneliniCiz;
+
+    document.getElementById("rotaBtn").onclick = async () => {
+      const hedefler = rotaHedefleriniGetir();
+      if (hedefler.length === 0) {
+        rotayiSil();
+        document.getElementById("sonuc").innerText = "Rotaya girecek uygun nokta yok.";
+        return;
+      }
+
+      rotayiSil();
+      const seferler = seferlereBol(hedefler);
+      sonSeferPlan = seferler;
+      aracPaneliniCiz();
+
+      const seferlerKutu = document.getElementById("seferlerKutu");
+      let toplamKm = 0;
+      const tumBounds = [];
+
+      for (let sIdx = 0; sIdx < seferler.length; sIdx++) {
+        const sefer = seferler[sIdx];
+        const renk = SEFER_RENKLERI[sIdx % SEFER_RENKLERI.length];
+        const metrik = aracMetrikleri(sefer.arac, sefer.toplamKg);
+        const sira = [noktalar[0], ...sefer.duraklar, noktalar[0]];
+        const koordinatlar = sira.map(p => `${p.lng},${p.lat}`).join(";");
+        const url = `https://router.project-osrm.org/route/v1/driving/${koordinatlar}?overview=full&geometries=geojson`;
+
+        let kmStr = "-";
+        try {
+          const yanit = await fetch(url);
+          const veri = await yanit.json();
+          const yol = veri.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+          const km = veri.routes[0].distance / 1000;
+          toplamKm += km;
+          kmStr = `${km.toFixed(2)} km`;
+          const cizgi = L.polyline(yol, { color: renk, weight: 4, opacity: 0.9 }).addTo(harita);
+          seferCizgileri.push(cizgi);
+          tumBounds.push(...yol);
+        } catch (e) {
+          const yol = sira.map(p => [p.lat, p.lng]);
+          const cizgi = L.polyline(yol, { color: renk, weight: 4, dashArray: "6,6" }).addTo(harita);
+          seferCizgileri.push(cizgi);
+          tumBounds.push(...yol);
+          kmStr = "Düz çizgi";
+        }
+
+        const kart = document.createElement("div");
+        kart.className = "sefer-kart";
+        kart.dataset.sefer = String(sefer.seferNo);
+        kart.style.borderLeftColor = renk;
+        kart.innerHTML = `
+          <div class="sefer-baslik">Sefer ${sefer.seferNo} — ${sefer.arac.sinif} (${sefer.plaka})</div>
+          <div class="bilgi">
+            Yük: <b>${sefer.toplamKg.toLocaleString("tr-TR")} kg</b> / ${sefer.arac.kapasiteKg.toLocaleString("tr-TR")} kg
+            | Doluluk: <b>%${metrik.dolulukYuzde}</b> (Boş: <b>%${metrik.boslukYuzde}</b>) | ${kmStr}
+          </div>
+          <div class="rota-liste">
+            ${sira.map((p, idx) => {
+              const etiket = idx === 0 ? "Başlangıç (1)" : idx === sira.length - 1 ? "Dönüş (1)" : `Durak ${idx}: Nokta ${p.id}`;
+              const y = yuzdeHesapla(p);
+              const sag = (idx === 0 || idx === sira.length - 1 || y === null) ? "-" : `${p.guncel} kg (%${y})`;
+              return `<div class="rota-adim" data-idx="${p.id - 1}"><span><b>${etiket}</b></span><span><b>${sag}</b></span></div>`;
+            }).join("")}
+          </div>
+        `;
+        kart.querySelectorAll(".rota-adim").forEach(el => {
+          el.onclick = () => {
+            const i = Number(el.dataset.idx);
+            const node = noktalar[i];
+            if (node && !node.kaldirildi) {
+              harita.setView([node.lat, node.lng], 16);
+              node.marker.openPopup();
+            }
+          };
+        });
+        seferlerKutu.appendChild(kart);
+      }
+
+      if (tumBounds.length) {
+        harita.fitBounds(L.latLngBounds(tumBounds), { padding: [30, 30] });
+      }
+
+      const toplamKg = hedefler.reduce((acc, n) => acc + (n.guncel || 0), 0);
+      const ozet = `Toplam ${seferler.length} sefer | ${hedefler.length} durak | ${toplamKg.toLocaleString("tr-TR")} kg | ${toplamKm.toFixed(2)} km`;
+      document.getElementById("sonuc").innerText = ozet;
+      document.getElementById("rotaOzet").innerText = ozet;
+      rotaPanelToggle(true);
+    };
+
+    document.getElementById("aramaInput").oninput = tabloCiz;
+    document.getElementById("bolgeFiltre").onchange = tabloCiz;
+    document.getElementById("durumFiltre").onchange = tabloCiz;
+    document.getElementById("rotaAcKisaBtn").onclick = () => sayfaGecis("sayfaHarita");
+    document.getElementById("disaAktarBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(noktalar.map(({ marker, ...rest }) => rest), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "konteyner_verileri.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    kaydet();
+    ozetGuncelle();
+  </script>
+</body>
+</html>
